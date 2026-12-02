@@ -14,3 +14,16 @@ main{max-width:1440px;margin:auto;padding:0 30px}.intro{padding:27px 0 23px;disp
 .extracted-files{width:100%;padding:14px;max-height:330px;overflow:auto}.extracted-files a{display:block;padding:10px 6px;color:var(--accent);border-bottom:1px solid var(--line);font-size:12px;overflow-wrap:anywhere}.extracted-files a:hover{text-decoration:underline}
 @media(max-width:700px){.mobile-category{margin:0 0 16px}.drop-zone{min-height:160px}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important}}
+/* Dark mode by default. Overrides the light values above. */
+:root{color-scheme:dark;color:#e7e9f3;background:#0e1018;--accent:#8d89ff;--muted:#a2a7bb;--line:#272b3a;--pale:#1d1c38;--surface:#151823}
+.header,.editor,.results,.categories,.downloads,.app-download{background:#151823}
+.header nav a,.field>span,.field>label,.categories button,.chips button{color:#c9cde0}.header nav .current{color:#aeabff}
+.field input,.field select,.mobile-category select,.chips button,.share{background:#1b1f2c;border-color:#343a4f;color:#e7e9f3}
+.chips button[aria-pressed=true]{background:#5551d9;border-color:#5551d9;color:#fff}
+.drop-zone{background:#171a2a;border-color:#5a56b8}.drop-zone.drag,.drop-zone:hover{background:#1e1f3a;border-color:var(--accent)}.upload-icon{stroke:#8d89ff}.drop-zone>span{color:var(--muted)}
+.primary,.save{background:#5551d9}.primary:not(:disabled):hover,.save:hover{background:#4642c4}
+.selected-bar button,.preferences button,.progress-wrap button,.share{color:#aeabff}
+.preview{background:#121521;border-color:#262a3a}.preview>p,.preview pre{color:var(--muted)}.preview video,.preview img{background:#0b0d14}.empty-art svg{stroke:#4f4b8f}.preview .file-icon{color:#7d79c8}
+.result-row{background:#181b29;border-color:#2b3042}.result-detail span,.result-note,.status,.privacy,.category-description,.downloads p,.app-download small,.browser-note,footer{color:var(--muted)}
+.categories button[aria-pressed=true]{color:#aeabff}.app-download{border-color:#343a4f}.app-download:hover{border-color:#8d89ff}footer a{color:#aeabff}
+.error{background:#2a1517;border-color:#5a2a2e;color:#ffb3ab}.extracted-files a{color:#aeabff}

@@ -45,8 +45,8 @@ function renderOptions(){
  ui.advanced_options.innerHTML=tool.advanced?.length?`<details class="advanced"><summary>Advanced settings</summary><div class="advanced-grid">${tool.advanced.map(formField).join('')}</div></details>`:'';
  ui.tool_note.textContent=tool.note;ui.convert.textContent=tool.action;
  ui.file_input.accept=tool.accept==='*'?'':tool.accept;ui.file_input.multiple=!!tool.multiple;
- const noun={video:'video',audio:'audio file',images:tool.multiple?'images':'image',pdf:tool.multiple?'PDFs':'PDF',documents:'document',files:tool.multiple?'files':'file'}[tool.group];
- ui.drop_title.textContent=`Drop ${tool.multiple?'':'a '}${noun} here`;
+ const noun={video:'video',audio:'audio or video file',images:tool.multiple?'images':'image',pdf:tool.multiple?'PDFs':'PDF',documents:'document',files:tool.multiple?'files':'file'}[tool.group];
+ ui.drop_title.textContent=`Drop ${tool.multiple?'':/^[aeiou]/.test(noun)?'an ':'a '}${noun} here`;
  ui.drop_hint.textContent=`or click to browse${tool.multiple?' · choose multiple files':''}`;
  if(!tool.multiple&&selected.length>1)selected=[];
  updateSelected();
@@ -140,3 +140,6 @@ ui.cancel.addEventListener('click',()=>controller?.abort(new DOMException('Cance
 ui.share.addEventListener('click',async()=>{try{await navigator.share({files:currentResult});}catch(e){if(e.name!=='AbortError')fail('Sharing is unavailable here. Use Download to save the file.');}});
 window.addEventListener('beforeunload',e=>{if(busy){e.preventDefault();e.returnValue='';}});
 setGroup(groups.some(g=>g.id===saved.group)?saved.group:'video');
+// #mp3 deep link: jump straight to MP3 conversion.
+function openMp3(){if(location.hash!=='#mp3'||busy)return;setGroup('audio');ui.operation.value='audio-convert';setOperation('audio-convert');const format=document.querySelector('[data-setting="format"]');if(format)format.value='mp3';$('tool-heading').scrollIntoView({block:'start'});}
+window.addEventListener('hashchange',openMp3);openMp3();
