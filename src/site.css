@@ -1,0 +1,9 @@
+/* Only what the website adds to the app's own styles.css. */
+.site-name{margin-top:calc(var(--u)*-3);padding-left:var(--u);font-size:var(--small);color:var(--text-2);overflow-wrap:anywhere}
+#downloads{margin-top:calc(var(--u)*5);padding-top:calc(var(--u)*3);border-top:1px solid var(--line)}
+#downloads>*+*{margin-top:calc(var(--u)*1.5)}
+#youtube-area{gap:calc(var(--u)*3)}
+.aside a,#downloads .meta a{display:flex;align-items:center;min-height:2.75rem;width:max-content}
+.aside a+a{margin-top:calc(var(--u)*-1)}
+#downloads .meta{display:flex;gap:calc(var(--u)*3)}
+@media (max-width:44rem){.site-name{margin-top:calc(var(--u)*-1.5)}}

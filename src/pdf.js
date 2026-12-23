@@ -1,47 +1,51 @@
 import {PDFDocument,degrees} from 'pdf-lib';
-import {pack,outputName,result,pageIndices} from './common.js';
+import {outputName,pack,pageIndices,result,stem} from './common.js';
 
-async function load(file) {
-  try {
-    const doc=await PDFDocument.load(await file.arrayBuffer());
-    if(doc.getPageCount()>500)throw new Error('Use the installed app for PDFs with more than 500 pages.');
-    return doc;
-  }catch(e) {
-    if(/encrypt/i.test(e.message))throw new Error('This PDF is password protected. Unlock it first in the installed app.');
-    throw e;
-  }
+async function load(file){
+  let doc;
+  try{doc=await PDFDocument.load(await file.arrayBuffer(),{updateMetadata:false});}
+  catch(error){throw new Error(/encrypt/i.test(error.message)?'This PDF has a password. Remove it first in Still for Windows or Android.':'This PDF is damaged and could not be opened.');}
+  if(doc.getPageCount()>500)throw new Error('This PDF is over 500 pages. Use Still for Windows.');
+  return doc;
 }
-export async function convert(op,files,options,ctx) {
-  if(op==='pdf-merge') {
-    const output=await PDFDocument.create();let total=0;
-    for(let i=0;i<files.length;i++){
-      const source=await load(files[i]);total+=source.getPageCount();
-      if(total>500)throw new Error('Merge up to 500 pages at a time in the browser.');
-      const pages=await output.copyPages(source,source.getPageIndices());
-      pages.forEach(p=>output.addPage(p));ctx.progress((i+1)/files.length*100,'Merging PDF '+(i+1)+' of '+files.length+'…');await ctx.yield();
+// Copied pages leave the form behind, so its answers are written onto the page first instead of vanishing.
+function keepAnswers(doc){
+  try{const form=doc.getForm();if(!form.getFields().length)return false;form.flatten();return true;}catch{return false;}
+}
+export async function convert(files,options,ctx){
+  const action=options.action,file=files[0];
+  const note=answered=>answered?{note:'The answers in its form are now part of the page'}:{};
+  if(action==='merge'){
+    if(files.length<2)throw new Error('Choose at least two PDFs to merge.');
+    const output=await PDFDocument.create();let answered=false;
+    for(const [i,f] of files.entries()){
+      ctx.progress(i/files.length*100,`Merging PDF ${i+1} of ${files.length}…`);
+      const source=await load(f);answered=keepAnswers(source)||answered;
+      if(output.getPageCount()+source.getPageCount()>1000)throw new Error('Together these are over 1,000 pages. Use Still for Windows.');
+      for(const page of await output.copyPages(source,source.getPageIndices()))output.addPage(page);await ctx.breathe();
     }
-    return result(await output.save(),'still-merged.pdf','application/pdf',{summary:total+' pages'});
+    return result(await output.save(),'Merged.pdf',note(answered));
   }
-  const source=await load(files[0]),indices=pageIndices(options.pages,source.getPageCount());
-  if(op==='pdf-rotate'){
-    for(const i of indices){const page=source.getPage(i);page.setRotation(degrees((page.getRotation().angle+Number(options.angle||90))%360));}
-    return result(await source.save(),outputName(files[0].name,'pdf'),'application/pdf',{summary:indices.length+' pages rotated'});
-  }
-  if(op==='pdf-optimize'){
+  const source=await load(file);
+  if(action==='compress'){
     const bytes=await source.save({useObjectStreams:true});
-    if(bytes.length>=files[0].size)return {files:[files[0]],note:'This PDF is already compact. Its original file is the smaller version.'};
-    return result(bytes,outputName(files[0].name,'pdf'),'application/pdf',{summary:'structure optimized'});
+    return bytes.length<file.size?result(bytes,outputName(file.name,'pdf')):result(file,file.name,{note:'It was already as small as it gets here'});
   }
-  if(op==='pdf-extract'){
-    const output=await PDFDocument.create(),pages=await output.copyPages(source,indices);
-    pages.forEach(p=>output.addPage(p));ctx.check();
-    return result(await output.save(),outputName(files[0].name,'pdf'),'application/pdf',{summary:pages.length+' pages'});
+  const pages=pageIndices(options.pages,source.getPageCount());
+  if(action==='rotate'){
+    for(const i of pages){const page=source.getPage(i);page.setRotation(degrees((page.getRotation().angle+Number(options.degrees||90))%360));}
+    return result(await source.save(),outputName(file.name,'pdf'));
+  }
+  const answered=keepAnswers(source);
+  if(action==='extract'){
+    const output=await PDFDocument.create();for(const page of await output.copyPages(source,pages))output.addPage(page);
+    return result(await output.save(),outputName(file.name,'pdf'),note(answered));
   }
   const entries={};
-  for(let n=0;n<indices.length;n++){
-    const page=await PDFDocument.create(),[copy]=await page.copyPages(source,[indices[n]]);page.addPage(copy);
-    entries['page-'+String(indices[n]+1).padStart(3,'0')+'.pdf']=await page.save();
-    ctx.progress((n+1)/indices.length*95,'Splitting page '+(n+1)+' of '+indices.length+'…');await ctx.yield();
+  for(const [n,i] of pages.entries()){
+    ctx.progress(n/pages.length*95,`Splitting page ${n+1} of ${pages.length}…`);
+    const one=await PDFDocument.create();one.addPage((await one.copyPages(source,[i]))[0]);
+    entries[`${stem(file.name)} page ${String(i+1).padStart(3,'0')}.pdf`]=await one.save();await ctx.breathe();
   }
-  return result(await pack(entries,ctx),outputName(files[0].name,'zip'),'application/zip',{summary:indices.length+' pages'});
+  return result(await pack(entries,ctx),outputName(file.name,'zip'),note(answered));
 }

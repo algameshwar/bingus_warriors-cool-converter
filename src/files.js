@@ -1,56 +1,61 @@
 import Papa from 'papaparse';
-import {archive,pack,result,outputName,binaryMime} from './common.js';
+import {archive,fileOf,freeName,mime,extension,outputName,pack,readText,result} from './common.js';
 
-export function parseCsv(text,header=false) {
-  const parsed=Papa.parse(text,{header,skipEmptyLines:'greedy',transformHeader:v=>v.trim()});
-  const serious=parsed.errors.filter(e=>e.type!=='Delimiter');
-  if(serious.length)throw new Error('CSV is inconsistent: '+serious[0].message);
+export function parseCsv(text,header=false){
+  const parsed=Papa.parse(text.replace(/^\uFEFF/,''),{header,skipEmptyLines:'greedy',transformHeader:v=>v.trim()});
+  // Short and long rows are common in real files and lose nothing here.
+  const broken=parsed.errors.find(e=>e.type==='Quotes');
+  if(broken)throw new Error(`This CSV has a quotation mark in the wrong place${broken.row===undefined?'':` near row ${broken.row+1}`}.`);
   return parsed.data;
 }
-export function objectsCsv(data) {
-  if(!Array.isArray(data)||data.some(row=>!row||Array.isArray(row)||typeof row!=='object'))throw new Error('Use a JSON array of objects for CSV conversion.');
-  return Papa.unparse(data.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,value!==null&&typeof value==='object'?JSON.stringify(value):value]))));
+// Excel only recognises accents in a CSV that starts with this mark.
+export const csvText=rows=>'\uFEFF'+Papa.unparse(rows);
+
+// JavaScript rounds long numbers and rewrites 1.10 as 1.1, so numbers travel as marked text and come out as they were.
+const MARK='\uE000',token=/"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
+export function parseJson(text){
+  text=text.replace(/^\uFEFF/,'');
+  try{JSON.parse(text);}catch{throw new Error('This JSON has a mistake in it, so it cannot be converted.');}
+  return JSON.parse(text.replace(token,t=>t[0]==='"'?t:`"${MARK}${t}"`));
 }
-export async function convert(op,files,options,ctx) {
-  const file=files[0];
-  if(op==='zip-create'){
-    const entries=Object.create(null);
-    for(let i=0;i<files.length;i++){
-      const f=files[i],name=f.name.replaceAll('\\','_').replaceAll('/','_');
-      if(Object.hasOwn(entries,name))throw new Error('Two selected files have the same name. Rename one before creating the ZIP.');
-      entries[name]=new Uint8Array(await f.arrayBuffer());await ctx.yield();
-    }
-    return result(await pack(entries,ctx),'still-files.zip','application/zip',{summary:files.length+' files'});
+export const writeJson=(value,indent)=>JSON.stringify(value,null,indent).replaceAll(new RegExp(`"${MARK}([^"]*)"`,'g'),'$1');
+const plain=value=>value===null||value===undefined?'':typeof value==='object'?writeJson(value):typeof value==='string'&&value.startsWith(MARK)?value.slice(1):value;
+function jsonCsv(data){
+  const rows=Array.isArray(data)?data:[data];
+  if(!rows.length||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))throw new Error('Only a JSON list of records can become a CSV.');
+  // Every record counts: a column that first appears in the last one is still a column.
+  const fields=[...new Set(rows.flatMap(row=>Object.keys(row)))];
+  return csvText({fields,data:rows.map(row=>fields.map(field=>plain(row[field])))});
+}
+export async function convert(files,options,ctx){
+  const file=files[0],action=options.action;
+  if(action==='zip'){
+    const entries=Object.create(null),taken=new Set();
+    for(const f of files){entries[freeName(f.name.replace(/[\\/]/g,'_'),taken)]=new Uint8Array(await f.arrayBuffer());ctx.check();}
+    return result(await pack(entries,ctx),files.length===1?outputName(file.name,'zip'):'Files.zip');
   }
-  if(op==='zip-extract'){
-    const entries=archive(new Uint8Array(await file.arrayBuffer()),200);
-    const extracted=Object.entries(entries).filter(([name])=>!name.endsWith('/')).map(([name,bytes])=>new File([bytes],name,{type:binaryMime(name)}));
-    if(!extracted.length)throw new Error('This ZIP contains no files.');
-    return {files:extracted,note:'Choose a file link above to download it. Folder names are shown; each download saves a separate file.'};
+  if(action==='unzip'){
+    const entries=Object.entries(archive(new Uint8Array(await file.arrayBuffer()),200)).filter(([name])=>!name.endsWith('/'));
+    if(!entries.length)throw new Error('This ZIP is empty.');
+    return {files:entries.map(([name,bytes])=>new File([bytes],name,{type:mime[extension(name)]||'application/octet-stream'}))};
   }
-  if(op==='sha256'){
-    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());ctx.check();
-    const hex=[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('');
-    const text=hex+'  '+file.name+'\n';
-    return result(text,file.name+'.sha256','text/plain',{previewText:text});
+  if(action==='hash'){
+    let text='';
+    for(const f of files){text+=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('')+'  '+f.name+'\n';ctx.check();}
+    return result(text,files.length===1?outputName(file.name,'txt'):'Checksums.txt');
   }
-  if(op==='base64-encode'){
-    const bytes=new Uint8Array(await file.arrayBuffer());let binary='';
-    for(let i=0;i<bytes.length;i+=32768){binary+=String.fromCharCode(...bytes.subarray(i,i+32768));if(i%1048576===0)await ctx.yield();}
-    const text=btoa(binary);
-    return result(text,file.name+'.base64.txt','text/plain',{previewText:text});
+  if(action==='base64-encode'){
+    const bytes=new Uint8Array(await file.arrayBuffer()),parts=[];
+    // A multiple of three bytes, so the pieces join without padding in the middle.
+    for(let i=0;i<bytes.length;i+=30000)parts.push(btoa(String.fromCharCode(...bytes.subarray(i,i+30000))));
+    return result(parts.join(''),outputName(file.name,'txt'));
   }
-  let text=await file.text();ctx.check();
-  if(op==='base64-decode'){
-    const dataUrl=text.trim().match(/^data:([^;,]*)(?:;[^,]*)?;base64,([\s\S]+)$/i);
-    const body=(dataUrl?dataUrl[2]:text).replace(/\s+/g,'');
-    if(!/^[A-Za-z0-9+/]*={0,2}$/.test(body)||body.length%4===1)throw new Error('This file does not contain valid Base64 text.');
-    const binary=atob(body),bytes=Uint8Array.from(binary,c=>c.charCodeAt(0));
-    return result(bytes,'still-decoded.bin',dataUrl?.[1]||'application/octet-stream');
+  const text=await readText(file);ctx.check();
+  if(action==='base64-decode'){
+    let binary;try{binary=atob(text.replace(/^\uFEFF?\s*data:[^,]*;base64,/i,'').replace(/\s+/g,''));}catch{throw new Error('This file does not hold Base64 text.');}
+    return result(Uint8Array.from(binary,c=>c.charCodeAt(0)),outputName(file.name,'bin'));
   }
-  if(op==='csv-json')text=JSON.stringify(parseCsv(text,true),null,2);
-  else if(op==='json-csv')text=objectsCsv(JSON.parse(text));
-  else text=JSON.stringify(JSON.parse(text),null,op==='json-minify'?0:2);
-  const ext=op==='json-csv'?'csv':'json';
-  return result(text,outputName(file.name,ext),ext==='csv'?'text/csv':'application/json',{previewText:text});
+  if(action==='csv-json')return result(JSON.stringify(parseCsv(text,true),null,2),outputName(file.name,'json'));
+  if(action==='json-csv')return result(jsonCsv(parseJson(text)),outputName(file.name,'csv'));
+  return result(writeJson(parseJson(text),action==='json-minify'?0:2),outputName(file.name,'json'));
 }
