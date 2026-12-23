@@ -114,7 +114,7 @@ const checks = {
   async 'long emoji name stays whole'() { const f = await one('accents.txt', 'files', { action: 'json-pretty' }, 'a' + '🎵'.repeat(130) + '.json').catch(e => { has(e.message, 'mistake'); return one('numbers.json', 'files', { action: 'json-pretty' }, 'a' + '🎵'.repeat(130) + '.json'); }); same(f.filename.isWellFormed(), true); },
   async 'cancelling a video, then converting again'() {
     await page.click('#tools [data-tool=video]'); await page.setInputFiles('#file-input', path.join(fixtures, 'landscape.mp4')); await page.check('[name=format][value=webm]'); await page.click('#convert');
-    await until(all => all.at(-1).message.startsWith('Converting')); await page.click('#queue-list li:not(.failed) button');
+    await until(all => all.at(-1).message.startsWith('Converting')); await page.click('#queue-list li:not(.failed):has-text("landscape") button');
     await until(all => all.at(-1).status === 'cancelled'); audio((await one('voice.wav', 'audio', { format: 'mp3' })).path);
   },
   async 'finished files are listed, saved and removable'() {

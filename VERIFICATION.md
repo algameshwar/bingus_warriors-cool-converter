@@ -12,4 +12,4 @@ The page was also looked at 375, 390, 768, 1280 and 1440 pixels wide. Nothing ra
 
 Not checked: Safari, Firefox, a real phone, and files close to the size limits.
 
-Seen once and not explained: in one of about ten full runs the tab crashed while a video was being cancelled. It did not come back in 144 conversions and cancels in a row, where memory stayed under 300 MB, or in four more full runs. Finished files download by themselves unless that is switched off, so they are safe if it happens.
+Not explained: in 2 of about 22 full runs the Microsoft Edge tab crashed while a video was being cancelled. It could not be made to happen again in more than 200 cancels in a row, with memory staying under 300 MB, or in six full runs under heavy load. Finished files download by themselves unless that is switched off, so they are safe if it happens.
